@@ -51,6 +51,15 @@
 
 <script setup>
 import { ref } from 'vue'
+import { startMeasure, stopMeasure } from '@/tools/useMeasureDistance'
+import { useMapStore } from '@/stores/map'
+import { startMeasureArea, stopMeasureArea } from '@/tools/useMeasureArea'
+import { addOverviewMap, removeOverviewMap } from '@/tools/useOverviewMap'
+import { startEditPoint, stopEditPoint } from '@/tools/editPointTool'
+import { startEditLine, stopEditLine } from '@/tools/useEditLine'
+import { startEditPolygon, stopEditPolygon } from '@/tools/useEditPolygon'
+
+const mapStore = useMapStore()
 
 // ============================================================
 //  菜单配置
@@ -87,14 +96,20 @@ const menuItems = [
   },
   {
     key: 'overview',
-    label: '地图鹰眼'
+    label: '地图鹰眼',
+    children:[
+      {key:'overview-open',label:'开启鹰眼'},
+      {key:'overview-close',label:'关闭鹰眼'}
+
+    ]
   },
   {
     key: 'measure',
     label: '量算',
     children: [
       { key: 'measure-distance', label: '距离量算' },
-      { key: 'measure-area', label: '面积量算' }
+      { key: 'measure-area', label: '面积量算' },
+      { key: 'measure-close', label: '关闭量算' }
     ]
   },
   {
@@ -103,7 +118,8 @@ const menuItems = [
     children: [
       { key: 'edit-point', label: '绘制点' },
       { key: 'edit-line', label: '绘制线' },
-      { key: 'edit-polygon', label: '绘制面' }
+      { key: 'edit-polygon', label: '绘制面' },
+      {key:'edit-close',label:'停止编辑'}
     ]
   },
   {
@@ -151,6 +167,42 @@ function onChildClick(parent, child) {
   activeKey.value = parent.key
   openKey.value = null
   emit('select', child.key, [parent.key, child.key])
+
+  const map = mapStore.olMap
+  if (child.key === 'measure-distance') {
+    startMeasure(map)
+  }
+  if (child.key === 'measure-area') {
+    startMeasureArea(map)
+  }
+
+  if (child.key === 'measure-close') {
+    stopMeasure(map)
+    stopMeasureArea(map)
+  }
+  if (child.key === 'overview-open') {
+    addOverviewMap(map)
+  }
+  if (child.key === 'overview-close') {
+    removeOverviewMap(map)
+  }
+  if (child.key === 'edit-point') {
+    startEditPoint(map)
+  }
+  if (child.key === 'edit-line') {
+    startEditLine(map)
+  }
+  if (child.key === 'edit-polygon') {
+    startEditPolygon(map)
+  }
+  if (child.key === 'edit-close') {
+    stopEditPoint(map)
+    stopEditLine(map)
+    stopEditPolygon(map)
+  }
+  if (child.key === 'geoserver-wms') {
+    window.toggleWMSLayer()
+  }
 }
 </script>
 

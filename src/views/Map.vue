@@ -13,11 +13,17 @@ import VectorTileLayer from 'ol/layer/VectorTile'
 import VectorTileSource from 'ol/source/VectorTile'
 import MVT from 'ol/format/MVT'
 import { useMapStore } from '@/stores/map'
+import { createWMSLayer } from '@/layers/createWMSLayer.js'
 import Rotate from 'ol/control/Rotate.js'
 import { DragRotate, defaults as defaultInteractions } from 'ol/interaction.js'
 import { altKeyOnly } from 'ol/events/condition.js'
-import compassImg from '@/assets/images/compass.png'
+import { transformAllVectors, LAYER_CRS, getCurrentDisplayCRS } from '@/utils/projection.js'
 import 'ol/ol.css'
+import Zoom from 'ol/control/Zoom.js'
+//鼠标位置控件所需库
+import MousePositon from 'ol/control/MousePosition.js'
+import {createStringXY} from 'ol/coordinate.js'
+import {transform} from 'ol/proj'
 
 // ============================================================
 //  父组件参数
@@ -180,7 +186,6 @@ const createAmapimg = () => {
 //     })
 //   })
 // }
-
 // ============================================================
 //  参与互斥切换的底图 name 列表
 // ============================================================
@@ -228,7 +233,6 @@ onMounted(() => {
   const map = new Map({
     target: 'map',
     view: new View(viewOpts),
-    // 默认交互 + 显式添加旋转（Alt+拖拽）
     interactions: defaultInteractions().extend([
       new DragRotate({ condition: altKeyOnly })
     ]),
@@ -243,6 +247,9 @@ onMounted(() => {
       }))
   })
 
+
+  
+
   // ---- 注册矢量底图（初始全部隐藏）----
   map.addLayer(createAmap())
   map.addLayer(createBaidu())
@@ -254,38 +261,66 @@ onMounted(() => {
   map.addLayer(createArcgisimg())
   map.addLayer(createAmapimg())
 
+  // ---- 注册 WMS 服务图层（GeoServer）----
+  map.addLayer(createWMSLayer())
+
   // ---- 比例尺控件 ----
   map.addControl(new ScaleLine({
     bar: false,
     text: true,
     minWidth: 120
   }))
-  // ---- 指北针控件（右下角，始终可见）----
+  // ---- 指北针控件----
   map.addControl(new Rotate({
     className: 'ol-rotate ol-compass',
     autoHide: false,
     tipLabel: '复位北方'
   }))
+  // ----缩放控件----
+  map.addControl(new Zoom({
+    className: 'ol-zoom ol-zoom-custom'
+  }))
+  // ----鼠标位置控件----
+  const mousePositonControl = new MousePositon({
+    coordinateFormat:createStringXY(6),//保留6位小数
+    projection:'EPSG:4326',
+    className:'custom-mouse-position',
+    target:document.getElementById('mouse-position')
+  })
+  map.addControl(mousePositonControl)
   // ============================================================
   //  底图切换方法（互斥：同时只显示一张底图）
   // ============================================================
   switchBaseMap = (layerName) => {
+    // 1. 底图互斥显示
     map.getLayers().forEach(layer => {
       const name = layer.get('name')
       if (BASE_MAP_NAMES.includes(name)) {
         layer.setVisible(name === layerName)
       }
     })
-    // 天地图注记：仅当选中天地图矢量时显示
+    // 天地图注记联动
     const cvaLayer = map.getLayers().getArray().find(l => l.get('name') === 'cva_c')
     if (cvaLayer) {
       cvaLayer.setVisible(layerName === 'vec_c')
     }
+
+    // 2. 矢量数据随底图坐标系偏移
+    const targetCRS = LAYER_CRS[layerName] || 'wgs84'
+    const currentCRS = getCurrentDisplayCRS()
+    transformAllVectors(map, currentCRS, targetCRS)
   }
 
   // ---- 注册到 Pinia store ----
   mapStore.setMap(map)
   mapStore.setSwitchBaseMap(switchBaseMap)
+
+  // WMS 图层开关
+  window.toggleWMSLayer = () => {
+    const layers = map.getLayers().getArray()
+    const wms = layers.find(l => l.get('name') === 'geoserver_wms')
+    if (wms) wms.setVisible(!wms.getVisible())
+  }
 
   // 保留 window 方式供调试
   window.map = map
@@ -298,6 +333,7 @@ defineExpose({ switchBaseMap })
 
 <template>
   <div id="map" class="map"></div>
+  <div id="mouse-position" ></div>
 </template>
 
 <style>
@@ -333,5 +369,31 @@ defineExpose({ switchBaseMap })
   align-items: center !important;
   justify-content: center !important;
   line-height: 1 !important;
+}
+
+/* 缩放控件：右下角，指北针上方，尺寸匹配指北针 */
+.ol-zoom-custom {
+  top: auto !important;
+  bottom: 100px !important;
+  left: auto !important;
+  right: 10px !important;
+}
+.ol-zoom-custom button {
+  width: 52px !important;
+  height: 52px !important;
+  font-size: 28px !important;
+}
+/*鼠标位置控件样式*/
+.custom-mouse-position {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  background: rgba(255,255,255,0.8);
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 4px;
+  border: 1px solid #ccc;
+  z-index: 999;
+  font-family: monospace;
 }
 </style>
